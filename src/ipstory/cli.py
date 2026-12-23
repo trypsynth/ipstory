@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from . import __version__, build, db, historical, ingest, queries, rdap
+from . import __version__, build, db, historical, historical_output, ingest, queries, rdap
 from .fetch import FetchError
 from .orgs import Directory
 from .pricing import PriceModel
@@ -814,60 +814,69 @@ def cmd_historical(ctx: Context) -> Output:
 			matched_names=list(match.ids.values()),
 			similar_names_not_included=match.others,
 		)
-	lines = [f"Historical {args.command}: {data['query']}.", data["limitations"]]
+	identities = {r["name"]: (r["entity"], r["label"]) for r in ctx.con.execute("SELECT * FROM orgs")}
+	data["summary"] = historical_output.summarize(data, args.command, identities)
+	lines = [f"Historical {args.command}: {data['query']}."]
 	if data.get("at"):
 		lines.append(f"Through the end of {data['at']} UTC.")
 	if args.command == "diff":
 		lines.append(f"Comparing the ends of {data['from']} and {data['to']} UTC.")
+	detail_limit = args.limit if args.limit is not None else 50
+	summary_limit = (args.limit if args.limit is not None else 10) if not args.details else 10
+	lines += historical_output.summary_lines(
+		data["summary"], args.command, summary_limit, 0 if args.details else args.offset
+	)
+	lines.append("Inferred from reports; never a verified registrant. Earlier and unpublished history remain unknown.")
+	if args.command == "ancestors":
+		lines.append("Grouped by earliest recorded source of space received; original allocation holders are unknown.")
+	elif args.command == "descendants":
+		lines.append("Grouped by latest inferred recipient of space sent, including returns and gaps in the chain.")
+	elif args.command == "portfolio":
+		lines.append("Transfer portfolio only. Other holdings are unknown.")
+	missing = [rir(c["registry"]) for c in data["registry_coverage"] if not c["imported"]]
+	if missing:
+		lines.append("No imported transfer file: " + "; ".join(missing) + ".")
 	if args.command in ("descendants", "ancestors", "portfolio"):
-		lines += org_lines(match)
-		if args.command == "ancestors":
-			lines.append(
-				"Earliest recorded sources of space received by the matched names; original allocations are unknown."
-			)
-		elif args.command == "descendants":
-			lines.append(
-				"Latest inferred holders of space sent by the matched names, including returns and uncertain chains."
-			)
+		if args.details:
+			lines += org_lines(match)
 		else:
-			lines.append(
-				"Latest recorded recipients only; possible holdings are separate and all other holdings are unknown."
-			)
-	for family, units in data["totals"].items():
-		lines.append(f"{family}: {num(int(units))} distinct units.")
-	for c in data["registry_coverage"]:
-		if not c["imported"]:
-			lines.append(f"{rir(c['registry'])}: no imported transfer file; coverage unknown.")
-			continue
-		lines.append(
-			f"{rir(c['registry'])}: reports {c['first_report']} to {c['last_report']}; file {c['newest_file'][:10]}."
-		)
+			lines.append(f"Matched {len(match.ids)} published names by {match.how}. Use --details to list them.")
+			if match.how == "words":
+				lines.append("Word matches may be unrelated organizations.")
+			if match.group and match.group.note:
+				lines.append("Organization grouping note: " + match.group.note)
+			if match.others:
+				lines.append(f"Similar names not included: {len(match.others)}. Use --details to list them.")
 	rows = data["segments"]
-	page = rows[args.offset :][: args.limit or None]
-	lines.append(f"Showing {len(page)} of {len(rows)} intervals. Use --limit 0 for all.")
-	for r in page:
-		if args.command == "diff":
-			lines.append(
-				f"{r['resource']}: {r['before']['inferred_holder'] or 'unknown'} to "
-				f"{r['after']['inferred_holder'] or 'unknown'}, {num(int(r['units']))} units."
-			)
-			issues = sorted(set(r["before"]["issues"] + r["after"]["issues"]))
-		else:
-			lines.append(
-				f"{r['resource']}: inferred holder {r['inferred_holder'] or 'unknown'}, {num(int(r['units']))} units."
-			)
-			if args.command == "ancestors":
-				lines.append(f"First recorded source: {r['first_recorded_source'] or 'unknown'}.")
-			if r.get("relationship") == "possible_holding":
-				lines.append("Possible holding only; excluded from totals.")
-			issues = r["issues"]
-			if r["candidate_holders"] and r["status"] == "unknown":
-				lines.append("Candidate holders: " + "; ".join(r["candidate_holders"]) + ".")
-		if issues:
-			lines.append("Uncertainty: " + ", ".join(i.replace("_", " ") for i in issues) + ".")
-	if data.get("registration_observations"):
-		lines.append("Registration observations, not named historical holders:")
-		lines += registration_text(data["registration_observations"])
+	page = rows[args.offset :][: detail_limit or None]
+	if args.details and args.format == "text":
+		details = historical_output.coalesce(rows)
+		shown = details[args.offset :][: detail_limit or None]
+		lines.append(f"Showing {len(shown)} of {len(details)} provenance intervals. Use --details --limit 0 for all.")
+		for r in shown:
+			amount = historical_output.quantity(r["family"], int(r["units"]))
+			if args.command == "diff":
+				lines.append(
+					f"{r['resource']}: {r['before']['inferred_holder'] or 'Unknown'} to "
+					f"{r['after']['inferred_holder'] or 'Unknown'}; {amount}."
+				)
+				issues = sorted(set(r["before"]["issues"] + r["after"]["issues"]))
+			else:
+				lines.append(f"{r['resource']}: inferred holder {r['inferred_holder'] or 'Unknown'}; {amount}.")
+				if args.command == "ancestors":
+					lines.append(f"First recorded source: {r['first_recorded_source'] or 'Unknown'}.")
+				if r.get("relationship") == "possible_holding":
+					lines.append("Possible holding only; excluded from totals.")
+				if r["candidate_holders"] and r["status"] == "unknown":
+					lines.append("Candidate holders: " + "; ".join(r["candidate_holders"]) + ".")
+				issues = r["issues"]
+			if issues:
+				lines.append("Uncertainty: " + ", ".join(i.replace("_", " ") for i in issues) + ".")
+		if data.get("registration_observations"):
+			lines.append("Registration observations, not named historical holders:")
+			lines += registration_text(data["registration_observations"])
+	elif args.format == "text":
+		lines.append("Use --details for individual intervals and their qualifications.")
 	data.update(total_intervals=len(rows), segments=page)
 	# Repeat limitations in CSV so exported interval rows retain their epistemic status.
 	flat = [
@@ -969,8 +978,19 @@ def make_parser() -> argparse.ArgumentParser:
 	p = add("update", cmd_update, "download new data from all five registries and rebuild")
 	p.add_argument("--force", action="store_true", help="download everything again and accept files that shrank")
 	add("import-history", cmd_import_history, "import archived transfer logs and early registrations (about 200 MB)")
+	historical_view = options()
+	historical_view.add_argument(
+		"--details", action="store_true", help="show individual provenance intervals after the summary"
+	)
+	historical_view.add_argument(
+		"--limit",
+		type=positive,
+		default=None,
+		help="maximum results, 0 for all; default 10 text summary groups or 50 intervals",
+	)
+	historical_view.add_argument("--offset", type=positive, default=0, help="skip results in the selected view")
 	for name in ("snapshot", "diff"):
-		p = add(name, cmd_historical, "reconstruct historical intervals from reported transfers", paging(50))
+		p = add(name, cmd_historical, "reconstruct historical intervals from reported transfers", historical_view)
 		p.add_argument("resource", type=resource_arg)
 		if name == "snapshot":
 			p.add_argument("--at", required=True, type=until_date, help="end of YYYY, YYYY-MM, or YYYY-MM-DD UTC")
@@ -978,7 +998,7 @@ def make_parser() -> argparse.ArgumentParser:
 			p.add_argument("--from", dest="from_date", required=True, type=until_date, metavar="DATE")
 			p.add_argument("--to", dest="to_date", required=True, type=until_date, metavar="DATE")
 	for name in ("descendants", "ancestors", "portfolio"):
-		p = add(name, cmd_historical, "reconstruct organization address provenance", match, paging(50))
+		p = add(name, cmd_historical, "reconstruct organization address provenance", match, historical_view)
 		p.add_argument("name", help="organization name or curated group")
 		if name == "portfolio":
 			p.add_argument(

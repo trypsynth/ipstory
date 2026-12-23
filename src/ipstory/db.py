@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS iana_blocks (
 CREATE TABLE IF NOT EXISTS rdap_cache (query TEXT PRIMARY KEY, fetched_at TEXT, body TEXT) WITHOUT ROWID;
 """
 
-DERIVED_TABLES = ("evidence", "successions", "segments", "blocks", "transfers", "claims", "orgs")
+DERIVED_TABLES = ("historical_parties", "evidence", "successions", "segments", "blocks", "transfers", "claims", "orgs")
 
 DERIVED_SCHEMA = """
 -- Exact names as published. norm: case, accents, and punctuation folded. entity: curated group or norm.
@@ -100,6 +100,12 @@ CREATE TABLE evidence (
     transfer_id INTEGER NOT NULL REFERENCES transfers (id),
     claim_id INTEGER NOT NULL REFERENCES claims (id),
     PRIMARY KEY (transfer_id, claim_id)
+) WITHOUT ROWID;
+
+-- Include all reported names, not just chosen lead names: ambiguous candidates must be selectable.
+CREATE TABLE historical_parties (
+    org_id INTEGER NOT NULL, transfer_id INTEGER NOT NULL,
+    PRIMARY KEY (org_id, transfer_id)
 ) WITHOUT ROWID;
 
 -- Range index: every transfer decomposed into CIDR blocks. See overlapping().

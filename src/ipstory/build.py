@@ -27,7 +27,7 @@ from .sources import UNREADABLE, Claim, parse_transfer
 MATCH_WINDOW_DAYS = 45
 
 # Raise this whenever derived tables change shape or meaning, so old databases get rebuilt.
-BUILD_VERSION = "2"
+BUILD_VERSION = "3"
 
 
 @dataclass(slots=True)
@@ -404,7 +404,7 @@ def _rebuild(con: sqlite3.Connection, directory: Directory) -> dict[str, int]:
 
 	timelines = defaultdict(Timeline)
 	used: set[str] = set()
-	transfers, evidence, blocks, successions = [], set(), [], []
+	transfers, evidence, blocks, successions, parties = [], set(), [], [], set()
 	for i, e in enumerate(events, 1):
 		e.id = i
 		c, r, fam = e.lead, e.resource, e.resource.family
@@ -443,6 +443,7 @@ def _rebuild(con: sqlite3.Connection, directory: Directory) -> dict[str, int]:
 			)
 		)
 		evidence.update((i, cid) for cid, _ in e.claims)
+		parties.update((org_ids[n], i) for _, claim in e.claims for n in (claim.src_name, claim.dst_name) if n)
 		blocks += [(*b, i) for b in index_blocks(fam, r.start, r.end)]
 		for start, end, prev in timelines[fam].apply(e):
 			if not (prev.dst_entity and e.src_entity):
@@ -461,6 +462,7 @@ def _rebuild(con: sqlite3.Connection, directory: Directory) -> dict[str, int]:
 	for table, data, width in (
 		("transfers", transfers, 24),
 		("evidence", sorted(evidence), 2),
+		("historical_parties", sorted(parties), 2),
 		("blocks", sorted(blocks, key=lambda b: (b[0], b[1], b[2], b[3])), 4),
 		("successions", successions, 7),
 		("segments", segments, 5),

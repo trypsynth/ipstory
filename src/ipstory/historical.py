@@ -12,9 +12,10 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from .db import overlapping
+from .identity import Resolution, public_resolutions, reconcile_names
 from .orgs import normalize
 from .queries import SELECT, by_ids, registrations
-from .resources import FAMILY_NAMES, Resource, decode
+from .resources import FAMILY_NAMES, Resource, decode, merge
 from .sources import RIR_LABELS
 
 LIMITS = (
@@ -43,10 +44,16 @@ class Report:
 	issues: tuple[str, ...] = ()
 	dst_candidates: tuple[str, ...] = ()
 	original_blocks: tuple[str, ...] = ()
+	identity_resolutions: tuple[Resolution, ...] = ()
 
 
-def reports(con: sqlite3.Connection, query: Resource | None = None) -> list[Report]:
-	rows = by_ids(con, overlapping(con, query.family, query.start, query.end)) if query else list(con.execute(SELECT))
+def reports(con: sqlite3.Connection, query: Resource | None = None, *, transfer_ids=None) -> list[Report]:
+	if transfer_ids is not None:
+		rows = by_ids(con, transfer_ids)
+	else:
+		rows = (
+			by_ids(con, overlapping(con, query.family, query.start, query.end)) if query else list(con.execute(SELECT))
+		)
 	# Evidence dates/names must remain range-specific after cross-registry reconciliation.
 	claims = defaultdict(list)
 	entities = {normalize(r["name"]): r["entity"] for r in con.execute("SELECT name, entity FROM orgs")}
@@ -69,12 +76,15 @@ def reports(con: sqlite3.Connection, query: Resource | None = None) -> list[Repo
 			issues.append("report_date_disagreement")
 		if r["route_conflict"]:
 			issues.append("registry_disagreement")
+		resolutions = []
+		candidate_names = {c["dst_name"] for c in cs if c["dst_name"]}
 		for side in ("src", "dst"):
-			names = {
-				entities.get(normalize(c[f"{side}_name"]), normalize(c[f"{side}_name"]))
-				for c in cs
-				if c[f"{side}_name"]
-			}
+			names, links = reconcile_names(cs, side, entities)
+			resolutions.extend(links)
+			if side == "dst":
+				for link in links:
+					candidate_names.discard(link.identifier)
+					candidate_names.add(link.name)
 			if len(names) > 1:
 				issues.append(f"contradictory_{side}_names")
 		out.append(
@@ -92,7 +102,7 @@ def reports(con: sqlite3.Connection, query: Resource | None = None) -> list[Repo
 				min(days),
 				max(days),
 				tuple(issues),
-				tuple(sorted({c["dst_name"] for c in cs if c["dst_name"]})),
+				tuple(sorted(candidate_names)),
 				tuple(
 					sorted(
 						{
@@ -102,6 +112,7 @@ def reports(con: sqlite3.Connection, query: Resource | None = None) -> list[Repo
 						}
 					)
 				),
+				tuple(resolutions),
 			)
 		)
 	return out
@@ -183,21 +194,26 @@ def order_day(items: list[Report]) -> list[Report] | None:
 	return out
 
 
+def date_batches(items: list[Report]):
+	"""Chronological batches, each containing all transitively overlapping date windows."""
+	# Overlapping report-date windows cannot silently be sorted by the lead registry date.
+	batches = []
+	last_day = ""
+	for r in sorted(items, key=lambda r: (r.first_day, r.ref)):
+		if not batches or r.first_day > last_day:
+			batches.append([])
+		batches[-1].append(r)
+		last_day = max(last_day, r.last_day)
+	return batches
+
+
 def replay(items: list[Report], at: str | None = None) -> dict:
 	"""Reconstruct one interval; unknown prehistory is never backfilled from a future source."""
 	eligible = [r for r in items if at is None or r.first_day <= at]
 	holder, holder_id, name, origin = None, None, None, None
 	issues, refs, candidates = set(), [], set()
 	seen = False
-	# Overlapping report-date windows cannot silently be sorted by the lead registry date.
-	batches = []
-	last_day = ""
-	for r in sorted(eligible, key=lambda r: (r.first_day, r.ref)):
-		if not batches or r.first_day > last_day:
-			batches.append([])
-		batches[-1].append(r)
-		last_day = max(last_day, r.last_day)
-	for day in batches:
+	for day in date_batches(eligible):
 		ordered = order_day(day)
 		uncertain = ordered is None or any(at and r.last_day > at for r in day)
 		for r in day:
@@ -239,6 +255,7 @@ def replay(items: list[Report], at: str | None = None) -> dict:
 		"issues": sorted(issues),
 		"transfer_ids": refs,
 		"original_block_metadata": sorted({b for r in eligible for b in r.original_blocks}),
+		"identity_resolutions": public_resolutions(link for r in eligible for link in r.identity_resolutions),
 		"prehistory": "unknown",
 		"verified_registrant": False,
 		"history_complete": False,
@@ -277,7 +294,7 @@ def coverage(con: sqlite3.Connection) -> list[dict]:
 
 
 def snapshot(con: sqlite3.Connection, query: Resource, at: str) -> dict:
-	items = reports(con, query)
+	items = [r for r in reports(con, query) if r.first_day <= at]
 	rows = [public(res, replay(rs, at)) for res, rs in intervals(items, query)]
 	observations = []
 	for layer in ("baseline", "current"):
@@ -299,7 +316,7 @@ def diff(con: sqlite3.Connection, query: Resource, start: str, end: str) -> dict
 	if start > end:
 		raise ValueError("--from must not be later than --to")
 	rows = []
-	for res, rs in intervals(reports(con, query), query):
+	for res, rs in intervals([r for r in reports(con, query) if r.first_day <= end], query):
 		a, b = replay(rs, start), replay(rs, end)
 		# Include unchanged intervals: totals always conserve the entire query.
 		rows.append(
@@ -328,8 +345,57 @@ def diff(con: sqlite3.Connection, query: Resource, start: str, end: str) -> dict
 	}
 
 
-def organization(con: sqlite3.Connection, ids: set[int], command: str, at: str | None = None) -> dict:
-	items = reports(con)
+def selected_reports(con: sqlite3.Connection, ids: set[int]) -> list[Report]:
+	"""Select seeded space with the party index, then EVERY overlapping transfer via blocks.
+
+	No graph traversal is required: every later split, merger or unrecorded-return claim
+	needed for provenance intersects the original seed union. No transitive expansion
+	outside that union is necessary.
+	"""
+	seeds = []
+	values = sorted(ids)
+	for offset in range(0, len(values), 500):
+		chunk = values[offset : offset + 500]
+		seeds.extend(
+			con.execute(
+				f"SELECT DISTINCT t.family, t.range_start, t.range_end FROM historical_parties p "
+				f"JOIN transfers t ON t.id = p.transfer_id WHERE p.org_id IN ({','.join('?' * len(chunk))})",
+				chunk,
+			)
+		)
+	scope = defaultdict(list)
+	for r in seeds:
+		scope[r["family"]].append((decode(r["range_start"]), decode(r["range_end"])))
+	needed = set()
+	for family, ranges in scope.items():
+		for a, b in merge(ranges):
+			needed.update(overlapping(con, family, a, b))
+	return reports(con, transfer_ids=sorted(needed))
+
+
+def ancestor_names(items: list[Report], ids: set[int], at: str | None = None) -> list[str]:
+	"""Union possible predecessors through the last receipt, without choosing an arbitrary order."""
+	previous, result = set(), set()
+	for batch in date_batches(items):
+		ordered = order_day(batch)
+		if ordered is None or any(at and r.last_day > at for r in batch):
+			previous.update(r.src_name for r in batch if r.src_name)
+			if any(r.dst_id in ids and r.src != r.dst for r in batch):
+				result = previous.copy()
+		else:
+			for r in ordered:
+				if r.src_name:
+					previous.add(r.src_name)
+				if r.dst_id in ids and r.src != r.dst:
+					result = previous.copy()
+	return sorted(result)
+
+
+def organization(
+	con: sqlite3.Connection, ids: set[int], command: str, at: str | None = None, *, targeted: bool = True
+) -> dict:
+	items = selected_reports(con, ids) if targeted else reports(con)
+	items = [r for r in items if at is None or r.first_day <= at]
 	names = {r["name"] for r in con.execute("SELECT id, name FROM orgs") if r["id"] in ids}
 	rows = []
 	for res, rs in intervals(items):
@@ -350,15 +416,7 @@ def organization(con: sqlite3.Connection, ids: set[int], command: str, at: str |
 			row["relationship"] = "possible_holding" if possible else command
 			row["continuity"] = "uncertain" if state["issues"] else "reported_chain"
 			if command == "ancestors":
-				by_ref = {r.ref: r for r in eligible}
-				last_receipt = max(
-					i
-					for i, ref in enumerate(state["transfer_ids"])
-					if by_ref[ref].dst_id in ids and by_ref[ref].src != by_ref[ref].dst
-				)
-				row["recorded_ancestors"] = sorted(
-					{by_ref[ref].src_name for ref in state["transfer_ids"][: last_receipt + 1] if by_ref[ref].src_name}
-				)
+				row["recorded_ancestors"] = ancestor_names(eligible, ids, at)
 			rows.append(row)
 	# Partition by holder for descendants, earliest recorded source for ancestors.
 	groups = defaultdict(list)

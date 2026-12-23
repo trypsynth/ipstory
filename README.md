@@ -69,6 +69,12 @@ address twice. Historical JSON and CSV counts use decimal strings to preserve la
 See [Historical reconstruction](docs/HISTORY.md) for exact command scopes, an invented worked example,
 uncertainty rules, and local benchmark measurements. Existing databases need `ipstory rebuild` once.
 
+Historical text starts with holder or transition summaries. Add `--details` for individual provenance
+intervals; `--limit` and `--offset` page the selected view. JSON and CSV retain their interval data and
+exact decimal-string counts. IPv6 text uses equivalent prefix quantities. See the
+[local usability and correctness review](docs/HISTORY_REVIEW.md) for real captured examples, identity
+contradiction findings, and before-and-after timing and memory measurements.
+
 ## Output
 
 Text output is made for screen readers: one fact per line, no tables, colours, symbols, or moving progress bars. Add `--brief` for one line per transfer. Lists are short by default and say how to get more; `--limit 0` shows everything.

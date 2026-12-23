@@ -199,6 +199,7 @@ def test_contradictory_claims_preserve_candidates(empty):
 		"src_country, dst_country, src_registered, current FROM claims LIMIT 1"
 	)
 	empty.execute("INSERT INTO evidence VALUES (1, 999)")
+	empty.execute("INSERT INTO historical_parties VALUES (999, 1)")
 	x = h.snapshot(empty, Resource(IPV4, 0, 15), "2020-01-01")["segments"][0]
 	assert x["status"] == "unknown" and x["candidate_holders"] == ["B", "C"]
 	assert "contradictory_dst_names" in x["issues"]
@@ -360,6 +361,7 @@ def test_randomized_differential(empty, seed, family, base):
 	for name in ("A", "B", "C", "D"):
 		for command in ("portfolio", "ancestors", "descendants"):
 			x = h.organization(empty, ids(empty, name), command)
+			assert x == h.organization(empty, ids(empty, name), command, targeted=False)
 			actual = expanded(x["segments"])
 			expected = set()
 			for address, chain in reference.items():

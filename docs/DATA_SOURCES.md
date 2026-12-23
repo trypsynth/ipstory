@@ -95,6 +95,14 @@ the first recorded transfer is only the first recorded source; earlier allocatio
 The historical commands retain this distinction, including overlapping registration observations,
 contradictory transfer claims, and report date disagreements. See [Historical reconstruction](HISTORY.md).
 
+An offline audit found identifiers in some foreign-registry organization `name` fields, including
+APNIC's use of `AMAZO-4` where ARIN names Amazon.com, Inc. Historical reconstruction now interprets
+supported identifier forms in the context of the same matched party slot and an own-registry named
+claim. Explicit identifier/name annotations can also establish exact local correspondence. Original
+records and identifiers are preserved. This does not establish a global alias, use fuzzy matching,
+or turn inferred holders into verified registrants. Unsupported abbreviations and conflicting names
+remain unresolved. [The review report](HISTORY_REVIEW.md) quantifies all five registries and shows examples.
+
 ## Today's holder
 
 `--live` and `ipstory whois` ask the public RDAP service at https://rdap.arin.net/registry/, which redirects to the

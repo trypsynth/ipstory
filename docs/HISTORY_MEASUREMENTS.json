@@ -1,0 +1,380 @@
+{
+  "date": "2026-12-23",
+  "python": "3.12.11",
+  "platform": "Windows",
+  "source_database_bytes": 246439936,
+  "transfers": 138330,
+  "claims": 151534,
+  "baseline_commit": "ed28c47",
+  "method": "Fresh subprocess per query; timer includes reconstruction and JSON serialization, excludes imports and organization matching. Memory is whole-process peak working set from GetProcessMemoryInfo. Three interleaved before/after trials. Not CLI rendering or rebuild time.",
+  "before": [
+    {
+      "command": "descendants",
+      "query": "IBM",
+      "seconds": 13.559620099957101,
+      "peak_process_bytes": 467587072,
+      "intervals": 247,
+      "json_bytes": 115083,
+      "totals": {
+        "asn": "29",
+        "ipv4": "8544768",
+        "ipv6": "1505335087771022414277335056384"
+      }
+    },
+    {
+      "command": "ancestors",
+      "query": "Amazon",
+      "seconds": 17.645828200038522,
+      "peak_process_bytes": 465166336,
+      "intervals": 3702,
+      "json_bytes": 2130781,
+      "totals": {
+        "asn": "2",
+        "ipv4": "184110592",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "portfolio",
+      "query": "Amazon",
+      "seconds": 11.903649999992922,
+      "peak_process_bytes": 467091456,
+      "intervals": 3617,
+      "json_bytes": 1777796,
+      "totals": {
+        "asn": "4",
+        "ipv4": "179982848",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "snapshot",
+      "query": "9/8",
+      "seconds": 0.7529379000188783,
+      "peak_process_bytes": 43335680,
+      "intervals": 110,
+      "json_bytes": 38106,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    },
+    {
+      "command": "diff",
+      "query": "9/8",
+      "seconds": 0.8435154999606311,
+      "peak_process_bytes": 43384832,
+      "intervals": 110,
+      "json_bytes": 92920,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    },
+    {
+      "command": "descendants",
+      "query": "IBM",
+      "seconds": 9.122473899973556,
+      "peak_process_bytes": 466145280,
+      "intervals": 247,
+      "json_bytes": 115083,
+      "totals": {
+        "asn": "29",
+        "ipv4": "8544768",
+        "ipv6": "1505335087771022414277335056384"
+      }
+    },
+    {
+      "command": "ancestors",
+      "query": "Amazon",
+      "seconds": 13.248241900000721,
+      "peak_process_bytes": 466149376,
+      "intervals": 3702,
+      "json_bytes": 2130781,
+      "totals": {
+        "asn": "2",
+        "ipv4": "184110592",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "portfolio",
+      "query": "Amazon",
+      "seconds": 14.649149999953806,
+      "peak_process_bytes": 467611648,
+      "intervals": 3617,
+      "json_bytes": 1777796,
+      "totals": {
+        "asn": "4",
+        "ipv4": "179982848",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "snapshot",
+      "query": "9/8",
+      "seconds": 1.4916556000243872,
+      "peak_process_bytes": 43462656,
+      "intervals": 110,
+      "json_bytes": 38106,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    },
+    {
+      "command": "diff",
+      "query": "9/8",
+      "seconds": 1.1669590000528842,
+      "peak_process_bytes": 43393024,
+      "intervals": 110,
+      "json_bytes": 92920,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    },
+    {
+      "command": "descendants",
+      "query": "IBM",
+      "seconds": 13.098987100063823,
+      "peak_process_bytes": 465080320,
+      "intervals": 247,
+      "json_bytes": 115083,
+      "totals": {
+        "asn": "29",
+        "ipv4": "8544768",
+        "ipv6": "1505335087771022414277335056384"
+      }
+    },
+    {
+      "command": "ancestors",
+      "query": "Amazon",
+      "seconds": 13.359786599990912,
+      "peak_process_bytes": 465289216,
+      "intervals": 3702,
+      "json_bytes": 2130781,
+      "totals": {
+        "asn": "2",
+        "ipv4": "184110592",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "portfolio",
+      "query": "Amazon",
+      "seconds": 12.049969700048678,
+      "peak_process_bytes": 466063360,
+      "intervals": 3617,
+      "json_bytes": 1777796,
+      "totals": {
+        "asn": "4",
+        "ipv4": "179982848",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "snapshot",
+      "query": "9/8",
+      "seconds": 1.594004499958828,
+      "peak_process_bytes": 43175936,
+      "intervals": 110,
+      "json_bytes": 38106,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    },
+    {
+      "command": "diff",
+      "query": "9/8",
+      "seconds": 1.7318532000062987,
+      "peak_process_bytes": 43409408,
+      "intervals": 110,
+      "json_bytes": 92920,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    }
+  ],
+  "after": [
+    {
+      "command": "descendants",
+      "query": "IBM",
+      "seconds": 1.9454270999412984,
+      "peak_process_bytes": 44670976,
+      "intervals": 247,
+      "json_bytes": 123233,
+      "totals": {
+        "asn": "29",
+        "ipv4": "8544768",
+        "ipv6": "1505335087771022414277335056384"
+      }
+    },
+    {
+      "command": "ancestors",
+      "query": "Amazon",
+      "seconds": 2.7901584999635816,
+      "peak_process_bytes": 64757760,
+      "intervals": 3702,
+      "json_bytes": 2278059,
+      "totals": {
+        "asn": "2",
+        "ipv4": "184110592",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "portfolio",
+      "query": "Amazon",
+      "seconds": 1.105315399938263,
+      "peak_process_bytes": 62611456,
+      "intervals": 3617,
+      "json_bytes": 1918486,
+      "totals": {
+        "asn": "4",
+        "ipv4": "181717248",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "snapshot",
+      "query": "9/8",
+      "seconds": 0.7752116000046954,
+      "peak_process_bytes": 43163648,
+      "intervals": 48,
+      "json_bytes": 20013,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    },
+    {
+      "command": "diff",
+      "query": "9/8",
+      "seconds": 0.8006461999611929,
+      "peak_process_bytes": 43278336,
+      "intervals": 110,
+      "json_bytes": 99676,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    },
+    {
+      "command": "descendants",
+      "query": "IBM",
+      "seconds": 0.9328393000178039,
+      "peak_process_bytes": 45019136,
+      "intervals": 247,
+      "json_bytes": 123233,
+      "totals": {
+        "asn": "29",
+        "ipv4": "8544768",
+        "ipv6": "1505335087771022414277335056384"
+      }
+    },
+    {
+      "command": "ancestors",
+      "query": "Amazon",
+      "seconds": 2.649181399960071,
+      "peak_process_bytes": 63045632,
+      "intervals": 3702,
+      "json_bytes": 2278059,
+      "totals": {
+        "asn": "2",
+        "ipv4": "184110592",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "portfolio",
+      "query": "Amazon",
+      "seconds": 2.750381199992262,
+      "peak_process_bytes": 61837312,
+      "intervals": 3617,
+      "json_bytes": 1918486,
+      "totals": {
+        "asn": "4",
+        "ipv4": "181717248",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "snapshot",
+      "query": "9/8",
+      "seconds": 1.3584130000090227,
+      "peak_process_bytes": 43241472,
+      "intervals": 48,
+      "json_bytes": 20013,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    },
+    {
+      "command": "diff",
+      "query": "9/8",
+      "seconds": 1.2931929000187665,
+      "peak_process_bytes": 43249664,
+      "intervals": 110,
+      "json_bytes": 99676,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    },
+    {
+      "command": "descendants",
+      "query": "IBM",
+      "seconds": 1.59316819999367,
+      "peak_process_bytes": 44957696,
+      "intervals": 247,
+      "json_bytes": 123233,
+      "totals": {
+        "asn": "29",
+        "ipv4": "8544768",
+        "ipv6": "1505335087771022414277335056384"
+      }
+    },
+    {
+      "command": "ancestors",
+      "query": "Amazon",
+      "seconds": 2.09776559995953,
+      "peak_process_bytes": 64061440,
+      "intervals": 3702,
+      "json_bytes": 2278059,
+      "totals": {
+        "asn": "2",
+        "ipv4": "184110592",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "portfolio",
+      "query": "Amazon",
+      "seconds": 3.18726090004202,
+      "peak_process_bytes": 63524864,
+      "intervals": 3617,
+      "json_bytes": 1918486,
+      "totals": {
+        "asn": "4",
+        "ipv4": "181717248",
+        "ipv6": "1267650600228229401496703205376"
+      }
+    },
+    {
+      "command": "snapshot",
+      "query": "9/8",
+      "seconds": 1.3897697000065818,
+      "peak_process_bytes": 43397120,
+      "intervals": 48,
+      "json_bytes": 20013,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    },
+    {
+      "command": "diff",
+      "query": "9/8",
+      "seconds": 1.5330796000780538,
+      "peak_process_bytes": 43233280,
+      "intervals": 110,
+      "json_bytes": 99676,
+      "totals": {
+        "ipv4": "16777216"
+      }
+    }
+  ]
+}
