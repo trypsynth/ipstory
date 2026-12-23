@@ -8,7 +8,7 @@ It covers IPv4, IPv6, and AS numbers. It needs Python 3.12 or later and nothing 
 
 You need [uv](https://docs.astral.sh/uv/).
 
-    uv tool install git+https://github.com/trypsynth/ipstory
+    uv tool install ipstory
     ipstory update
     ipstory import-history
 
@@ -29,7 +29,7 @@ Run `ipstory update` again whenever you like. It downloads only files that chang
     ipstory churn
     ipstory trends --inter-rir
 
-[docs/EXAMPLES.md](docs/EXAMPLES.md) shows real answers to questions like these.
+[docs/EXAMPLES.md](https://github.com/trypsynth/ipstory/blob/main/docs/EXAMPLES.md) shows real answers to questions like these.
 
 ## Commands
 
@@ -63,7 +63,7 @@ Text output is made for screen readers: one fact per line, no tables, colours, s
 - **Estimated values** appear only with `--value`, only for IPv4, and are never sale prices.
 - **Names** are matched ignoring case, accents, punctuation, and spellings such as Limited and Ltd. Similar names are never merged by guesswork. A short list of curated groups, such as IBM or Amazon, joins known names, and output lists every name it used. `--match exact` or `--match words` bypasses the groups.
 
-[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) explains what each registry leaves out.
+[docs/DATA_SOURCES.md](https://github.com/trypsynth/ipstory/blob/main/docs/DATA_SOURCES.md) explains what each registry leaves out.
 
 ## Your own groups and prices
 
@@ -92,4 +92,4 @@ Tests use invented records with the same quirks as the real files, and need no n
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The license covers the code, not the registries' data. Each registry has its own terms, and RIPE NCC restricts republishing. See [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) before sharing a database.
+MIT. See [LICENSE](https://github.com/trypsynth/ipstory/blob/main/LICENSE). The license covers the code, not the registries' data. Each registry has its own terms, and RIPE NCC restricts republishing. See [docs/DATA_SOURCES.md](https://github.com/trypsynth/ipstory/blob/main/docs/DATA_SOURCES.md) before sharing a database.
