@@ -35,6 +35,11 @@ Run `ipstory update` again whenever you like. It downloads only files that chang
 
 - `history RESOURCE`: every transfer touching a block, range, address, or AS number.
 - `trace ADDRESS`: the same for one address, through every block that contained it.
+- `snapshot RESOURCE --at DATE`: disjoint historical intervals, with inferred holders and unknown history.
+- `diff RESOURCE --from DATE --to DATE`: compare historical interval states at two period ends.
+- `descendants ORGANIZATION`: latest inferred holders of space the organization sent, through splits and retransfers.
+- `ancestors ORGANIZATION`: recorded predecessors of space the organization received.
+- `portfolio ORGANIZATION [--at DATE]`: last recorded receipts still attributed to it, not complete holdings.
 - `org NAME`: totals, main partners, yearly volume, and transfers of an organization.
 - `transfers`: search by sender, recipient, date, size, type, registry, or resource.
 - `leaderboard`: who sent or received the most.
@@ -48,6 +53,21 @@ Run `ipstory update` again whenever you like. It downloads only files that chang
 - `update`, `import-history`, `rebuild`: maintain the database.
 
 `ipstory COMMAND --help` lists the options. Dates can be `2020`, `2020-05`, or `2020-05-17`. Resources can be `9/8`, `9.0.0.0/8`, `1.2.3.0-1.2.5.255`, `2001:db8::/32`, or `AS9168`.
+
+For historical commands, each date means the end of that UTC day, month, or year:
+
+    ipstory snapshot 9/8 --at 2024-06 --json
+    ipstory diff 9/8 --from 2020 --to 2026 --csv
+    ipstory descendants IBM --limit 0
+    ipstory ancestors Amazon
+    ipstory portfolio "US Marshals Service" --at 2025
+
+These are query examples, not captured results. Historical holders are inferred from reported transfers,
+never verified registrants. Unknown ordering, missing steps, conflicting claims, and unknown prehistory
+remain explicit. Address provenance survives splits, merges, and returns without counting the same
+address twice. Historical JSON and CSV counts use decimal strings to preserve large IPv6 integers.
+See [Historical reconstruction](docs/HISTORY.md) for exact command scopes, an invented worked example,
+uncertainty rules, and local benchmark measurements. Existing databases need `ipstory rebuild` once.
 
 ## Output
 
@@ -79,6 +99,7 @@ Set `IPSTORY_HOME` to move the data folder, or use `--db FILE` for a single comm
 1. `sources.py` and `ingest.py` download files and store every distinct record as published, with the dates it was first and last seen. Importing a file twice changes nothing.
 2. `build.py` turns records into claims, joins claims about the same event, puts events in order, and replays them over the number space to learn who followed whom. All of this can be rebuilt offline with `ipstory rebuild`.
 3. `queries.py` answers questions and `cli.py` words the answers.
+4. `historical.py` sweeps interval endpoints and replays range-specific evidence for historical queries.
 
 Ranges need not be CIDR blocks. Each is stored whole and also split into CIDR blocks for the index, so finding everything that overlaps a block takes at most 33 lookups for IPv4 (129 for IPv6) plus one range scan. In a test with 3 million synthetic transfers, a single-address lookup took about 0.2 milliseconds.
 

@@ -297,16 +297,12 @@ def relation(block: Resource, query: Resource) -> str:
 
 
 def registrations(con: sqlite3.Connection, layer: str, query: Resource) -> list[dict]:
-	"""Delegated-statistics entries overlapping a resource. Entries of one layer do not overlap."""
+	"""All overlapping observations, including nested or contradictory registry entries."""
 	start, end = encode(query.family, query.start), encode(query.family, query.end)
-	first = con.execute(
-		"SELECT max(range_start) FROM delegations WHERE layer = ? AND family = ? AND range_start <= ?",
-		(layer, query.family, start),
-	).fetchone()[0]
 	rows = con.execute(
-		"""SELECT * FROM delegations WHERE layer = ? AND family = ? AND range_start BETWEEN ? AND ?
-           AND range_end >= ? ORDER BY range_start""",
-		(layer, query.family, start if first is None else first, end, start),
+		"""SELECT * FROM delegations WHERE layer = ? AND family = ? AND range_start <= ?
+           AND range_end >= ? ORDER BY range_start, registry""",
+		(layer, query.family, end, start),
 	)
 	return [
 		{

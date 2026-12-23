@@ -13,10 +13,12 @@ import os
 import re
 import sqlite3
 import sys
+from calendar import monthrange
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
-from . import __version__, build, db, ingest, queries, rdap
+from . import __version__, build, db, historical, ingest, queries, rdap
 from .fetch import FetchError
 from .orgs import Directory
 from .pricing import PriceModel
@@ -209,6 +211,10 @@ def _date(text: str, month_day: str) -> str:
 	"""Accept YYYY, YYYY-MM, or YYYY-MM-DD, completing short forms from month_day."""
 	if not re.fullmatch(r"\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?", text):
 		raise argparse.ArgumentTypeError(f"{text!r} is not a date. Use YYYY, YYYY-MM, or YYYY-MM-DD.")
+	try:
+		date.fromisoformat(text + "-01-01"[len(text) - 4 :])
+	except ValueError:
+		raise argparse.ArgumentTypeError(f"{text!r} is not a valid calendar date.") from None
 	return text + month_day[len(text) - 4 :]
 
 
@@ -217,7 +223,10 @@ def since_date(text: str) -> str:
 
 
 def until_date(text: str) -> str:
-	return _date(text, "-12-31")  # Only ever compared as text, so 2021-02-31 is a fine upper bound.
+	result = _date(text, "-12-31")
+	if len(text) == 7:
+		return text + f"-{monthrange(int(text[:4]), int(text[5:7]))[1]:02d}"
+	return result
 
 
 def resource_arg(text: str) -> Resource:
@@ -407,9 +416,12 @@ def cmd_history(ctx: Context) -> Output:
 		lines += registration_text(h["current_registrations"])
 		lines.append("  These statistics do not name the holder. Use --live to look it up.")
 	if rows and res.size == 1:
-		last = rows[-1]
-		lines.append(f"Inferred last known holder: {last['dst_name'] or 'not published'}, since {last['date']}.")
-		h["inferred_last_holder"] = last["dst_name"]
+		state = historical.replay(historical.reports(ctx.con, res))
+		lines.append(f"Inferred last known holder: {state['inferred_holder'] or 'unknown'}.")
+		h["inferred_last_holder"] = state["inferred_holder"]
+		h["inferred_holder_issues"] = state["issues"]
+		if state["issues"]:
+			lines.append("Historical uncertainty: " + ", ".join(i.replace("_", " ") for i in state["issues"]) + ".")
 	if args.live:
 		lines += live_lines(ctx, res, h)
 	if h["outside_context"]:
@@ -576,7 +588,7 @@ def cmd_legacy(ctx: Context) -> Output:
 		lines.append(f"Registry entries: {where}.")
 	top = args.limit or None
 	if d["first_recorded_sources"]:
-		lines += ["", "Inferred original holders: source of the first recorded transfer of each address."]
+		lines += ["", "First recorded sources, not proof of original allocation holders:"]
 		lines += [f"{o['organization']}: {num(o['addresses'])}" for o in d["first_recorded_sources"][:top]]
 	if d["recipients"]:
 		lines += ["", "Recipients, including later resales:"]
@@ -787,6 +799,97 @@ def cmd_pricing(ctx: Context) -> Output:
 # --- Parser ----------------------------------------------------------------------------------
 
 
+def cmd_historical(ctx: Context) -> Output:
+	args = ctx.args
+	if args.command == "snapshot":
+		data = historical.snapshot(ctx.con, args.resource, args.at)
+	elif args.command == "diff":
+		data = historical.diff(ctx.con, args.resource, args.from_date, args.to_date)
+	else:
+		match = ctx.orgs(args.name)
+		data = historical.organization(ctx.con, set(match.ids), args.command, getattr(args, "at", None))
+		data.update(
+			query=args.name,
+			matched_by=match.how,
+			matched_names=list(match.ids.values()),
+			similar_names_not_included=match.others,
+		)
+	lines = [f"Historical {args.command}: {data['query']}.", data["limitations"]]
+	if data.get("at"):
+		lines.append(f"Through the end of {data['at']} UTC.")
+	if args.command == "diff":
+		lines.append(f"Comparing the ends of {data['from']} and {data['to']} UTC.")
+	if args.command in ("descendants", "ancestors", "portfolio"):
+		lines += org_lines(match)
+		if args.command == "ancestors":
+			lines.append(
+				"Earliest recorded sources of space received by the matched names; original allocations are unknown."
+			)
+		elif args.command == "descendants":
+			lines.append(
+				"Latest inferred holders of space sent by the matched names, including returns and uncertain chains."
+			)
+		else:
+			lines.append(
+				"Latest recorded recipients only; possible holdings are separate and all other holdings are unknown."
+			)
+	for family, units in data["totals"].items():
+		lines.append(f"{family}: {num(int(units))} distinct units.")
+	for c in data["registry_coverage"]:
+		if not c["imported"]:
+			lines.append(f"{rir(c['registry'])}: no imported transfer file; coverage unknown.")
+			continue
+		lines.append(
+			f"{rir(c['registry'])}: reports {c['first_report']} to {c['last_report']}; file {c['newest_file'][:10]}."
+		)
+	rows = data["segments"]
+	page = rows[args.offset :][: args.limit or None]
+	lines.append(f"Showing {len(page)} of {len(rows)} intervals. Use --limit 0 for all.")
+	for r in page:
+		if args.command == "diff":
+			lines.append(
+				f"{r['resource']}: {r['before']['inferred_holder'] or 'unknown'} to "
+				f"{r['after']['inferred_holder'] or 'unknown'}, {num(int(r['units']))} units."
+			)
+			issues = sorted(set(r["before"]["issues"] + r["after"]["issues"]))
+		else:
+			lines.append(
+				f"{r['resource']}: inferred holder {r['inferred_holder'] or 'unknown'}, {num(int(r['units']))} units."
+			)
+			if args.command == "ancestors":
+				lines.append(f"First recorded source: {r['first_recorded_source'] or 'unknown'}.")
+			if r.get("relationship") == "possible_holding":
+				lines.append("Possible holding only; excluded from totals.")
+			issues = r["issues"]
+			if r["candidate_holders"] and r["status"] == "unknown":
+				lines.append("Candidate holders: " + "; ".join(r["candidate_holders"]) + ".")
+		if issues:
+			lines.append("Uncertainty: " + ", ".join(i.replace("_", " ") for i in issues) + ".")
+	if data.get("registration_observations"):
+		lines.append("Registration observations, not named historical holders:")
+		lines += registration_text(data["registration_observations"])
+	data.update(total_intervals=len(rows), segments=page)
+	# Repeat limitations in CSV so exported interval rows retain their epistemic status.
+	flat = [
+		{
+			"query": data["query"],
+			"command": args.command,
+			"at": data.get("at"),
+			"from": data.get("from"),
+			"to": data.get("to"),
+			"limitations": data["limitations"],
+			"registry_coverage": data["registry_coverage"],
+			**r,
+		}
+		for r in page
+	]
+	if not flat:
+		flat = [
+			{"query": data["query"], "command": args.command, "limitations": data["limitations"], "total_intervals": 0}
+		]
+	return Output(lines, data, flat)
+
+
 EXAMPLES = """examples:
   ipstory update
   ipstory trace 9.9.9.9
@@ -866,6 +969,21 @@ def make_parser() -> argparse.ArgumentParser:
 	p = add("update", cmd_update, "download new data from all five registries and rebuild")
 	p.add_argument("--force", action="store_true", help="download everything again and accept files that shrank")
 	add("import-history", cmd_import_history, "import archived transfer logs and early registrations (about 200 MB)")
+	for name in ("snapshot", "diff"):
+		p = add(name, cmd_historical, "reconstruct historical intervals from reported transfers", paging(50))
+		p.add_argument("resource", type=resource_arg)
+		if name == "snapshot":
+			p.add_argument("--at", required=True, type=until_date, help="end of YYYY, YYYY-MM, or YYYY-MM-DD UTC")
+		else:
+			p.add_argument("--from", dest="from_date", required=True, type=until_date, metavar="DATE")
+			p.add_argument("--to", dest="to_date", required=True, type=until_date, metavar="DATE")
+	for name in ("descendants", "ancestors", "portfolio"):
+		p = add(name, cmd_historical, "reconstruct organization address provenance", match, paging(50))
+		p.add_argument("name", help="organization name or curated group")
+		if name == "portfolio":
+			p.add_argument(
+				"--at", type=until_date, help="end of YYYY, YYYY-MM, or YYYY-MM-DD UTC; default latest evidence"
+			)
 	p = add(
 		"history",
 		cmd_history,

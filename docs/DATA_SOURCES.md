@@ -89,8 +89,11 @@ file count as transfers. `ipstory history` lists the others separately.
 - [IANA's /8 list](https://www.iana.org/assignments/ipv4-address-space/ipv4-address-space.csv) marks legacy blocks.
   It no longer names original holders; 9.0.0.0/8 is now "Administered by ARIN".
 
-So no source names the original holder of a legacy block. ipstory infers it from the source of the first recorded
-transfer, and says so.
+These sources do not establish the original named allocation holder of a legacy block. The source of
+the first recorded transfer is only the first recorded source; earlier allocation and transfers remain unknown.
+
+The historical commands retain this distinction, including overlapping registration observations,
+contradictory transfer claims, and report date disagreements. See [Historical reconstruction](HISTORY.md).
 
 ## Today's holder
 

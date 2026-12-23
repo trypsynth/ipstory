@@ -11,7 +11,7 @@ import json
 import sqlite3
 from bisect import bisect_right
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from .db import index_blocks, reset_derived, set_meta
@@ -27,7 +27,7 @@ from .sources import UNREADABLE, Claim, parse_transfer
 MATCH_WINDOW_DAYS = 45
 
 # Raise this whenever derived tables change shape or meaning, so old databases get rebuilt.
-BUILD_VERSION = "1"
+BUILD_VERSION = "2"
 
 
 @dataclass(slots=True)
@@ -66,7 +66,7 @@ def merge_duplicates(claims: list[tuple[int, str, Claim]]) -> dict[str, list[_Me
 	merged: dict[tuple, _Merged] = {}
 	out: dict[str, list[_Merged]] = defaultdict(list)
 	for claim_id, registry, c in claims:
-		key = (registry, c.resource, c.date, c.type, c.src_rir, c.dst_rir, c.src_name, c.dst_name)
+		key = (registry, c.resource, c.date, c.timestamp, c.type, c.src_rir, c.dst_rir, c.src_name, c.dst_name)
 		if key not in merged:
 			merged[key] = _Merged(c)
 			out[registry].append(merged[key])
@@ -75,21 +75,28 @@ def merge_duplicates(claims: list[tuple[int, str, Claim]]) -> dict[str, list[_Me
 
 
 def _fold_nested(items: list[_Merged]) -> list[_Merged]:
-	"""Fold a claim into a larger one that states the same deal at a coarser size.
+	"""Union overlapping claims that state the same deal at the same meaningful time.
 
 	ARIN lists some deals twice, e.g. DuPont to Amazon on 2015-01-21 both as 52.0.0.0/11 and as the
-	two /12 halves. Only claims with the same registry, day, type, and named parties are folded.
+	two /12 halves. Distinct meaningful timestamps must survive, including same-day retransfers.
 	"""
 	groups: dict[tuple, list[_Merged]] = defaultdict(list)
 	for m in items:
 		c = m.claim
-		groups[(c.resource.family, c.date, c.type, c.src_rir, c.dst_rir, c.src_name, c.dst_name)].append(m)
+		groups[(c.resource.family, c.date, c.timestamp, c.type, c.src_rir, c.dst_rir, c.src_name, c.dst_name)].append(m)
 	kept = []
 	for group in groups.values():
 		outer: _Merged | None = None
 		for m in sorted(group, key=lambda m: (m.claim.resource.start, -m.claim.resource.end)):
-			if outer and m.claim.resource.end <= outer.claim.resource.end:
+			if outer and m.claim.resource.start <= outer.claim.resource.end:
 				outer.ids += m.ids
+				if m.claim.resource.end > outer.claim.resource.end:
+					outer.claim = replace(
+						outer.claim,
+						resource=Resource(
+							outer.claim.resource.family, outer.claim.resource.start, m.claim.resource.end
+						),
+					)
 			else:
 				outer = m
 				kept.append(m)
@@ -152,12 +159,33 @@ def reconcile(claims: list[tuple[int, str, Claim]]) -> list[Event]:
 				events.append(Event(part, r.claim, [(i, r.claim) for i in r.ids], "recipient"))
 		for s in sent[route]:
 			partners = attached[id(s)]
-			event = Event(s.claim.resource, s.claim, [(i, s.claim) for i in s.ids], "sender")
-			if partners:
-				event.reported_by = "both"
-				event.date_gap = max((r.day - s.day for r in partners), key=abs)
-				event.claims += [(i, r.claim) for r in partners for i in r.ids]
-			events.append(event)
+			# A sender's coarse range may have different recipients on different subranges.
+			# Partition before choosing names; never leak a partner's name outside its range.
+			cuts = {s.claim.resource.start, s.claim.resource.end + 1}
+			for r in partners:
+				cuts.update(
+					(
+						max(s.claim.resource.start, r.claim.resource.start),
+						min(s.claim.resource.end, r.claim.resource.end) + 1,
+					)
+				)
+			parts = []
+			for a, stop in zip(sorted(cuts), sorted(cuts)[1:], strict=False):
+				cover = [r for r in partners if r.claim.resource.start <= a <= r.claim.resource.end]
+				key = tuple((r.claim.dst_name, r.claim.src_name, r.claim.date) for r in cover)
+				if parts and parts[-1][2] == key:
+					parts[-1] = (parts[-1][0], stop, key, parts[-1][3] + cover)
+				else:
+					parts.append((a, stop, key, cover))
+			for a, stop, _, cover in parts:
+				cs = [(i, s.claim) for i in s.ids]
+				cs += [(i, r.claim) for r in cover for i in r.ids]
+				gap = max((r.day - s.day for r in cover), key=abs, default=None)
+				events.append(
+					Event(
+						Resource(s.claim.resource.family, a, stop - 1), s.claim, cs, "both" if cover else "sender", gap
+					)
+				)
 	events = _join_route_conflicts(events)
 	for event in events:
 		# Each registry knows its own member best; fall back to the other side when it is silent.
@@ -216,6 +244,10 @@ def _order_day(day: list[Event]) -> list[Event]:
 		for j in active:
 			for a, b in ((i, j), (j, i)):
 				x, y = day[a], day[b]
+				if x.lead.timestamp and y.lead.timestamp and x.lead.timestamp != y.lead.timestamp:
+					if x.lead.timestamp < y.lead.timestamp:
+						after[b].add(a)
+					continue
 				if x.dst_entity and x.dst_entity == y.src_entity and y.dst_entity != x.src_entity:
 					after[b].add(a)
 		active.append(i)
@@ -287,6 +319,11 @@ def _reference(event: Event, used: set[str]) -> str:
 	length = 8
 	while "T" + digest[:length] in used:
 		length += 1
+		if length > len(digest):
+			# More than 57 same-day events can have identical legacy reference material.
+			# Preserve old IDs, but never loop forever after exhausting the full digest.
+			digest = hashlib.sha256(f"{text}|{c.timestamp}|{len(used)}".encode()).hexdigest()
+			length = 8
 	used.add("T" + digest[:length])
 	return "T" + digest[:length]
 
@@ -349,7 +386,9 @@ def _rebuild(con: sqlite3.Connection, directory: Directory) -> dict[str, int]:
 	con.executemany(f"INSERT INTO claims VALUES ({','.join('?' * 19)})", rows)
 
 	events = reconcile(current)
-	names = sorted({n for e in events for n in (e.src_name, e.dst_name) if n})
+	names = sorted(
+		{n for e in events for c in [e.lead, *(c for _, c in e.claims)] for n in (c.src_name, c.dst_name) if n}
+	)
 	org_ids, entities = {}, {}
 	for i, name in enumerate(names, 1):
 		org_ids[name] = i

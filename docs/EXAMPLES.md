@@ -3,6 +3,11 @@
 Output from a database built on 2026-12-21, after `ipstory update` and `ipstory import-history`. Yours will differ as
 registries publish more.
 
+For the new `snapshot`, `diff`, `descendants`, `ancestors`, and `portfolio` commands, see
+[Historical reconstruction](HISTORY.md). It includes query examples and a clearly labelled invented
+split-and-return example. The captured output below predates the historical engine. Its old phrase
+"Inferred original holders" means first recorded sources, and does not establish original allocations.
+
 ## What is the full history of 45.62.56.0/21, including Micfo and the US Marshals Service?
 
 ARIN calls the forfeiture a merger or acquisition. ipstory shows that label as reported and adds the forfeiture as an inference.
