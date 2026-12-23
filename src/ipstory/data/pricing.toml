@@ -1,0 +1,79 @@
+# IPv4 market price model, in US dollars per address.
+#
+# These are NOT transaction prices. No registry publishes prices, and no free machine-readable
+# history by date and block size was found (see docs/DATA_SOURCES.md). The points below are price
+# levels quoted in public articles. ipstory draws straight lines between them.
+#
+# Assumptions:
+#   * Before the first point there is no estimate. After the last point its price is held flat.
+#   * Until mid 2023 the sources give one price for all sizes, so every size class shares it.
+#   * The low and high figures are the middle one minus and plus `spread`.
+#   * Reputation, region, legacy status, and bulk discounts are ignored.
+#
+# To use your own numbers, copy this file to pricing.toml in the ipstory data folder and edit it.
+
+currency = "USD"
+spread = 0.30
+
+[[class]]
+name = "/16 and larger"
+min_addresses = 65536
+points = [
+  ["2013-01-01", 10.0, "apnic2021"],
+  ["2019-12-31", 20.0, "apnic2021"],
+  ["2020-12-31", 27.0, "apnic2021"],
+  ["2021-12-15", 55.0, "apnic2021"],
+  ["2023-12-01", 52.0, "ipregistry2026"],
+  ["2024-07-01", 33.0, "ipregistry2026"],
+  ["2024-12-31", 33.0, "circleid2026"],
+  ["2025-05-15", 20.0, "circleid2026"],
+  ["2025-11-15", 13.0, "circleid2026"],
+  ["2026-02-01", 10.0, "circleid2026"],
+  ["2026-09-15", 14.0, "circleid2026"],
+]
+
+[[class]]
+name = "/17 to /19"
+min_addresses = 8192
+points = [
+  ["2013-01-01", 10.0, "apnic2021"],
+  ["2019-12-31", 20.0, "apnic2021"],
+  ["2020-12-31", 27.0, "apnic2021"],
+  ["2021-12-15", 55.0, "apnic2021"],
+  ["2024-07-01", 33.0, "ipregistry2026"],
+  ["2024-12-31", 33.0, "circleid2026"],
+  ["2026-10-15", 14.7, "circleid2026"],
+]
+
+[[class]]
+name = "/20 to /21"
+min_addresses = 2048
+points = [
+  ["2013-01-01", 10.0, "apnic2021"],
+  ["2019-12-31", 20.0, "apnic2021"],
+  ["2020-12-31", 27.0, "apnic2021"],
+  ["2021-12-15", 55.0, "apnic2021"],
+  ["2023-12-01", 36.0, "ipregistry2026"],
+  ["2024-07-01", 33.0, "ipregistry2026"],
+  ["2024-12-31", 33.0, "circleid2026"],
+  ["2026-10-15", 17.7, "circleid2026"],
+]
+
+[[class]]
+name = "/22 and smaller"
+min_addresses = 1
+points = [
+  ["2013-01-01", 10.0, "apnic2021"],
+  ["2019-12-31", 20.0, "apnic2021"],
+  ["2020-12-31", 27.0, "apnic2021"],
+  ["2021-12-15", 55.0, "apnic2021"],
+  ["2023-12-01", 36.0, "ipregistry2026"],
+  ["2024-07-01", 33.0, "ipregistry2026"],
+  ["2024-12-31", 33.0, "circleid2026"],
+  ["2026-10-15", 24.2, "circleid2026"],
+]
+
+[sources]
+apnic2021 = "Geoff Huston, IPv4 address markets, APNIC Blog, 2021-12-16. https://blog.apnic.net/2021/12/16/opinion-ipv4-address-markets/"
+ipregistry2026 = "The IPv4 Market at Mid-2026, citing xTom price history. https://ipregistry.co/blog/ipv4-market-mid-2026"
+circleid2026 = "IPv4 at $13 an Address, CircleID, 2026, citing IPv4.Global. https://circleid.com/posts/ipv4-at-13-an-address-what-the-price-collapse-changes-for-ip-leasing"

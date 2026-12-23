@@ -1,0 +1,106 @@
+# Curated organization groups.
+#
+# Every published name below was copied from actual registry records. Grouping affects searching,
+# leaderboards and the detection of transfers inside one organization. It never changes stored
+# names. relation is one of:
+#   same       another spelling or registry handle of the same organization
+#   affiliate  a differently named company of the same corporate group
+#
+# To add or replace a group, create organizations.toml in the ipstory data folder (see
+# "ipstory groups") using the same layout, then run "ipstory rebuild".
+
+[[group]]
+name = "IBM"
+search = ["International Business Machines"]
+note = "SoftLayer is not in this group. IBM bought it in 2013, but ARIN recorded its space moving to IBM years later, so that space appears here as received from SoftLayer."
+members = [
+  { name = "IBM" },
+  { name = "IBM Corporation" },
+  { name = "International Business Machines Corporation" },
+  { name = "IBM Cloud", relation = "affiliate" },
+  { name = "IBM Cloud International B.V.", relation = "affiliate" },
+  { name = "IBM T.J. Watson Research Center", relation = "affiliate" },
+  { name = "IBM Australia Ltd", relation = "affiliate" },
+  { name = "IBM Canada Ltd", relation = "affiliate" },
+  { name = "IBM Denmark ApS", relation = "affiliate" },
+  { name = "IBM Deutschland GmbH", relation = "affiliate" },
+  { name = "IBM Deutschland Aviation Industry Services GmbH", relation = "affiliate" },
+  { name = "IBM Global Services Australia", relation = "affiliate" },
+  { name = "IBM Hungary LLC", relation = "affiliate" },
+  { name = "IBM Osterreich Internationale Buromaschinen Gesellschaft m.b.H.", relation = "affiliate" },
+  { name = "IBM Research GmbH", relation = "affiliate" },
+  { name = "IBM Romania S.R.L.", relation = "affiliate" },
+  { name = "IBM UK Limited", relation = "affiliate" },
+]
+
+[[group]]
+name = "Amazon"
+search = ["AWS", "Amazon Web Services"]
+note = "Amazon Connection Technology Services (Beijing) is included as an affiliate because of its name."
+members = [
+  { name = "Amazon.com, Inc." },
+  { name = "Amazon Technologies Inc.", relation = "affiliate" },
+  { name = "Amazon Web Services, Inc.", relation = "affiliate" },
+  { name = "Amazon.com Services, LLC", relation = "affiliate" },
+  { name = "Amazon Corporate LLC", relation = "affiliate" },
+  { name = "Amazon Asia-Pacific Resources Private Limited", relation = "affiliate" },
+  { name = "Amazon Connection Technology Services (Beijing) Co., LTD", relation = "affiliate" },
+  { name = "Amazon Connection Technology Services Co., LTD", relation = "affiliate" },
+  { name = "Amazon Data Services European Sovereign Cloud GmbH", relation = "affiliate" },
+  { name = "Amazon Data Services Ireland Ltd", relation = "affiliate" },
+  { name = "Amazon Data Services Japan KK", relation = "affiliate" },
+  { name = "AMAZON DATA SERVICES URUGUAY S.R.L.", relation = "affiliate" },
+]
+
+[[group]]
+name = "Microsoft"
+members = [
+  { name = "Microsoft Corporation" },
+  { name = "Microsoft Limited", relation = "affiliate" },
+  { name = "Microsoft Operations Pte. Ltd.", relation = "affiliate" },
+  { name = "Microsoft Singapore Pte. Ltd.", relation = "affiliate" },
+]
+
+[[group]]
+name = "Google"
+members = [
+  { name = "Google LLC" },
+  { name = "Google Inc." },
+  { name = "Google Access LLC", relation = "affiliate" },
+  { name = "Google Cloud Mandiant", relation = "affiliate" },
+  { name = "Google Fiber Inc.", relation = "affiliate" },
+  { name = "Google Ireland Limited", relation = "affiliate" },
+  { name = "Google One Services", relation = "affiliate" },
+  { name = "Google Switzerland GmbH", relation = "affiliate" },
+  { name = "YouTube, LLC", relation = "affiliate" },
+]
+
+[[group]]
+name = "SpaceX"
+search = ["Space Exploration Technologies", "Starlink"]
+members = [
+  { name = "Space Exploration Technologies Corporation" },
+  { name = "SpaceX Services, Inc.", relation = "affiliate" },
+  { name = "STARLINK CHILE SPA", relation = "affiliate" },
+  { name = "SpaceX (Starlink Chile SPA)", relation = "affiliate" },
+]
+
+[[group]]
+name = "US Marshals Service"
+search = ["DOJ-USMS", "USMS", "US Marshals", "U.S. Marshals", "U.S. Marshals Service", "Marshals Service"]
+note = "ARIN records forfeited space arriving under the long name and mostly leaving as DOJ-USMS. No record links the two names. ipstory treats them as one agency because USMS is its abbreviation."
+members = [
+  { name = "DOJ-USMS" },
+  { name = "U.S. Marshals Service in accordance with the Final Order of Forfeiture" },
+]
+context = [
+  { text = "The court in the Micfo fraud case ordered forfeiture of part of the address rights obtained from ARIN.", url = "https://www.supremecourt.gov/docket/docketfiles/html/public/25-6167.html" },
+]
+
+[[group]]
+name = "Micfo"
+note = "MICFO-2 is the registry handle of Micfo, LLC."
+members = [{ name = "Micfo, LLC." }, { name = "MICFO-2" }]
+context = [
+  { text = "Micfo pleaded guilty in November 2021 to 20 counts of wire fraud for obtaining addresses from ARIN through shell companies.", url = "https://www.arin.net/blog/2021/11/30/hard-line-fraud-pays-off/" },
+]
