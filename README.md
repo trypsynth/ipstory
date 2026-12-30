@@ -20,6 +20,7 @@ Run `ipstory update` again whenever you like. It downloads only files that chang
 
     ipstory history 45.62.56.0/21 --live
     ipstory trace 9.252.0.1
+    ipstory trace dropbox.com
     ipstory legacy 9.0.0.0/8
     ipstory org "Amazon" --since 2020
     ipstory transfers --to "SpaceX" --sort size
@@ -52,7 +53,7 @@ Run `ipstory update` again whenever you like. It downloads only files that chang
 - `stats`, `groups`, `pricing`: what is in the database, and the assumptions behind it.
 - `update`, `import-history`, `rebuild`: maintain the database.
 
-`ipstory COMMAND --help` lists the options. Dates can be `2020`, `2020-05`, or `2020-05-17`. Resources can be `9/8`, `9.0.0.0/8`, `1.2.3.0-1.2.5.255`, `2001:db8::/32`, or `AS9168`.
+`ipstory COMMAND --help` lists the options. Dates can be `2020`, `2020-05`, or `2020-05-17`. Resources can be `9/8`, `9.0.0.0/8`, `1.2.3.0-1.2.5.255`, `2001:db8::/32`, or `AS9168`. `history`, `trace`, and `whois` also accept a host name such as `dropbox.com`, which they look up in DNS first.
 
 For historical commands, each date means the end of that UTC day, month, or year:
 

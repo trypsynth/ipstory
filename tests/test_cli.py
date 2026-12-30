@@ -1,7 +1,9 @@
+import argparse
 import csv
 import io
 import json
 import re
+import socket
 
 import pytest
 
@@ -120,6 +122,63 @@ def test_friendly_errors(run, tmp_path, capsys):
 	assert "cannot understand" in capsys.readouterr().err
 	with pytest.raises(SystemExit):
 		cli.main(["transfers", "--since", "yesterday"])
+
+
+def test_names_spaced_differently_are_suggested(run):
+	assert "Similar published names: Fraudco, LLC.\n" in run('org "Fraud Co"', code=1).err
+	assert "Similar published names: Pacific One.\n" in run("org PacificOne", code=1).err
+
+
+def test_names_ending_in_a_full_stop_do_not_get_another(run):
+	for line in ("transfers --brief --limit 0", "trace 10.252.0.1", "history 100.64.0.0/11 --brief"):
+		assert not re.search(r"\.\.(\s|$)", run(line).out)
+	assert "Rocketnet Services, Inc. T" in run("transfers --to Rocketnet --brief").out
+
+
+def test_a_single_transfer_is_singular(run):
+	assert "1 AS number transfer sent" in run("org Sixco").out
+
+
+@pytest.fixture
+def dns(monkeypatch):
+	"""Answers for host names, so that no test uses the network."""
+	names = {"files.example.com": ["2001:db8::1", "10.252.0.1", "10.252.0.2"], "six.example.com": ["2001:db8::1"]}
+
+	def getaddrinfo(name, port, **options):
+		if name not in names:
+			raise socket.gaierror("no such host")
+		return [(None, None, None, "", (address, 0)) for address in names[name]]
+
+	monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+
+def test_host_names_are_looked_up(run, dns):
+	result = run("trace files.example.com.")
+	assert result.out.startswith("files.example.com points to 10.252.0.1 right now.")
+	assert "Other addresses, not searched: 10.252.0.2, 2001:db8::1." in result.out
+	assert "To: Rocketnet Services, Inc." in result.out
+	assert "DNS" in result.err
+	data = json.loads(run("history files.example.com", "--json").out)
+	assert data["hostname"] == "files.example.com" and data["query"] == "10.252.0.1/32"
+	assert "Sevenco" in run("trace six.example.com").out
+	assert "hostname" not in json.loads(run("trace 10.252.0.1", "--json").out)
+
+
+def test_unknown_host_names_are_errors(run, dns):
+	assert "could not find an address for missing.example.com" in run("trace missing.example.com", code=1).err
+
+
+@pytest.mark.parametrize(
+	"text", ["999.1.1.1", "1.2.3", "9.9.9.9.9", "example", "example.com/24", "https://example.com"]
+)
+def test_mistyped_resources_are_not_host_names(text):
+	with pytest.raises(argparse.ArgumentTypeError):
+		cli.resource_or_host(text)
+
+
+def test_offline_commands_refuse_host_names(run):
+	with pytest.raises(SystemExit):
+		run("snapshot example.com --at 2020")
 
 
 def test_paging(run):

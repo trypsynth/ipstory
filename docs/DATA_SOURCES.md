@@ -106,8 +106,8 @@ remain unresolved. [The review report](HISTORY_REVIEW.md) quantifies all five re
 ## Today's holder
 
 `--live` and `ipstory whois` ask the public RDAP service at https://rdap.arin.net/registry/, which redirects to the
-responsible registry. The address you look up is sent to that service. Answers are kept for one day. Every other
-query is local.
+responsible registry. The address you look up is sent to that service. Answers are kept for one day.
+`history`, `trace`, and `whois` accept host names, which your system's DNS resolver looks up. Every other query is local.
 
 ## Prices
 

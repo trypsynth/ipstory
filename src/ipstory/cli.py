@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from . import __version__, build, db, historical, historical_output, ingest, queries, rdap
+from . import __version__, build, db, historical, historical_output, hostname, ingest, queries, rdap
 from .fetch import FetchError
 from .orgs import Directory
 from .pricing import PriceModel
@@ -55,6 +55,11 @@ def num(value: int) -> str:
 
 def count(value: int, noun: str, plural: str | None = None) -> str:
 	return f"{value:,} {noun if value == 1 else plural or noun + 's'}"
+
+
+def sentence(text: str) -> str:
+	"""End with one full stop, also after names such as "Example, Inc."."""
+	return text if text.endswith(".") else text + "."
 
 
 def rir(name: str) -> str:
@@ -114,10 +119,8 @@ def transfer_lines(row: sqlite3.Row, number: int | None = None, prices: PriceMod
 
 def brief_line(row: sqlite3.Row) -> str:
 	size = f", {num(row['addresses'])} addresses" if row["addresses"] else ""
-	return (
-		f"{row['date']}: {queries._resource(row)}{size}, "
-		f"{row['src_name'] or 'not published'} to {row['dst_name'] or 'not published'}. {row['ref']}"
-	)
+	route = sentence(f"{row['src_name'] or 'not published'} to {row['dst_name'] or 'not published'}")
+	return f"{row['date']}: {queries._resource(row)}{size}, {route} {row['ref']}"
 
 
 def listing(args, rows: list[sqlite3.Row], total: int, prices: PriceModel | None = None) -> list[str]:
@@ -156,7 +159,7 @@ def org_lines(match: OrgMatch) -> list[str]:
 		lines.append(f"Note: {match.group.note}")
 	if match.others:
 		shown = "; ".join(match.others[:8]) + (f"; and {len(match.others) - 8} more" if len(match.others) > 8 else "")
-		lines.append(f"Similar names not included: {shown}.")
+		lines.append(sentence(f"Similar names not included: {shown}"))
 		lines.append("Use --match words to include every name containing your words.")
 	return lines
 
@@ -202,7 +205,7 @@ class Context:
 		match = queries.find_orgs(self.con, self.directory, query, self.args.match)
 		if not match.ids:
 			hints = queries.suggest_orgs(self.con, query)
-			extra = f" Names containing that text: {'; '.join(hints)}." if hints else ""
+			extra = " " + sentence(f"Similar published names: {'; '.join(hints)}") if hints else ""
 			raise UserError(f"No published organization name matches {query!r}.{extra}")
 		return match
 
@@ -234,6 +237,11 @@ def resource_arg(text: str) -> Resource:
 		return parse_resource(text)
 	except ValueError as exc:
 		raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def resource_or_host(text: str) -> Resource | str:
+	"""Like resource_arg, but host names pass through. They are looked up later, not while parsing."""
+	return text.rstrip(".") if hostname.is_hostname(text) else resource_arg(text)
 
 
 def positive(text: str) -> int:
@@ -333,9 +341,21 @@ def link_text(p: dict) -> str | None:
 	if p["link"] == "gap":
 		return (
 			f"Unexplained step: the last recorded recipient was {before} on {p['previous_date']}, "
-			f"but the source here is {now}. A rename or an unpublished change is possible."
+			f"but the source here is {sentence(now)} A rename or an unpublished change is possible."
 		)
 	return None
+
+
+def find_resource(target: Resource | str) -> tuple[Resource, list[str], dict]:
+	"""The resource to query, plus text lines and JSON fields explaining a host name lookup."""
+	if isinstance(target, Resource):
+		return target, [], {}
+	say(f"Looking up {target} in DNS.")
+	first, *others = hostname.resolve(target)
+	lines = [f"{target} points to {first} right now. The address may belong to a hosting company."]
+	if others:
+		lines.append(f"Other addresses, not searched: {', '.join(others)}.")
+	return parse_resource(first), lines, {"hostname": target, "hostname_addresses": [first, *others]}
 
 
 def live_lines(ctx: Context, res: Resource, data: dict) -> list[str]:
@@ -357,13 +377,14 @@ def live_lines(ctx: Context, res: Resource, data: dict) -> list[str]:
 
 
 def cmd_history(ctx: Context) -> Output:
-	args, res = ctx.args, ctx.args.resource
-	h = queries.history(ctx.con, res)
+	args = ctx.args
+	res, host_lines, host_data = find_resource(args.resource)
+	h = host_data | queries.history(ctx.con, res)
 	rows, items = h.pop("rows"), h["transfers"]
 	prices = ctx.prices()
 	tracing = args.command == "trace"
 	size = f", {count(res.size, 'address', 'addresses')}" if res.family == IPV4 else ""
-	lines = [f"Transfer history of {res}{size}."]
+	lines = [*host_lines, f"Transfer history of {res}{size}."]
 	changes = sum(not r["same_org"] for r in rows)
 	if rows:
 		lines.append(f"{count(len(rows), 'recorded transfer')}, {num(changes)} between different organizations.")
@@ -417,7 +438,7 @@ def cmd_history(ctx: Context) -> Output:
 		lines.append("  These statistics do not name the holder. Use --live to look it up.")
 	if rows and res.size == 1:
 		state = historical.replay(historical.reports(ctx.con, res))
-		lines.append(f"Inferred last known holder: {state['inferred_holder'] or 'unknown'}.")
+		lines.append(sentence(f"Inferred last known holder: {state['inferred_holder'] or 'unknown'}"))
 		h["inferred_last_holder"] = state["inferred_holder"]
 		h["inferred_holder_issues"] = state["issues"]
 		if state["issues"]:
@@ -479,7 +500,10 @@ def cmd_org(ctx: Context) -> Output:
 		"recipient, at any date. Space never transferred is not included."
 	)
 	if s["other_resources"]:
-		lines.append("Also: " + ", ".join(f"{num(v)} {k}" for k, v in s["other_resources"].items()) + ".")
+		kinds = [
+			f"{num(v)} {k.replace('transfers', 'transfer') if v == 1 else k}" for k, v in s["other_resources"].items()
+		]
+		lines.append("Also: " + ", ".join(kinds) + ".")
 	lines += ["", *org_lines(match)]
 	if match.group:
 		for note in match.group.context:
@@ -729,10 +753,12 @@ def cmd_show(ctx: Context) -> Output:
 
 def cmd_whois(ctx: Context) -> Output:
 	data: dict = {}
-	lines = live_lines(ctx, ctx.args.resource, data)[1:]
+	res, host_lines, host_data = find_resource(ctx.args.resource)
+	lines = live_lines(ctx, res, data)[1:]
 	if "error" in data["live_registration"]:
 		raise UserError(lines[0])
-	return Output(lines, data["live_registration"], [data["live_registration"]])
+	result = host_data | data["live_registration"]
+	return Output(host_lines + lines, result, [result])
 
 
 def cmd_stats(ctx: Context) -> Output:
@@ -864,11 +890,11 @@ def cmd_historical(ctx: Context) -> Output:
 			else:
 				lines.append(f"{r['resource']}: inferred holder {r['inferred_holder'] or 'Unknown'}; {amount}.")
 				if args.command == "ancestors":
-					lines.append(f"First recorded source: {r['first_recorded_source'] or 'Unknown'}.")
+					lines.append(sentence(f"First recorded source: {r['first_recorded_source'] or 'Unknown'}"))
 				if r.get("relationship") == "possible_holding":
 					lines.append("Possible holding only; excluded from totals.")
 				if r["candidate_holders"] and r["status"] == "unknown":
-					lines.append("Candidate holders: " + "; ".join(r["candidate_holders"]) + ".")
+					lines.append(sentence("Candidate holders: " + "; ".join(r["candidate_holders"])))
 				issues = r["issues"]
 			if issues:
 				lines.append("Uncertainty: " + ", ".join(i.replace("_", " ") for i in issues) + ".")
@@ -902,6 +928,7 @@ def cmd_historical(ctx: Context) -> Output:
 EXAMPLES = """examples:
   ipstory update
   ipstory trace 9.9.9.9
+  ipstory trace dropbox.com
   ipstory history 45.62.56.0/21
   ipstory org "Amazon" --since 2020
   ipstory transfers --to "SpaceX" --sort size
@@ -1013,11 +1040,17 @@ def make_parser() -> argparse.ArgumentParser:
 		value,
 		live,
 	)
-	p.add_argument("resource", type=resource_arg, help="for example 9.0.0.0/8, 1.2.3.0-1.2.5.255, or AS9168")
+	p.add_argument(
+		"resource",
+		type=resource_or_host,
+		help="for example 9.0.0.0/8, 1.2.3.0-1.2.5.255, AS9168, or example.com (host names use the network)",
+	)
 	p = add(
 		"trace", cmd_history, "follow one address through every block that contained it", paging(50), brief, value, live
 	)
-	p.add_argument("resource", type=resource_arg, help="for example 9.252.0.1")
+	p.add_argument(
+		"resource", type=resource_or_host, help="for example 9.252.0.1, or example.com (host names use the network)"
+	)
 	p = add("org", cmd_org, "what an organization received and sent", dates, paging(10), brief, value, match)
 	p.add_argument("name", help="organization name or curated group")
 	p.add_argument("--sort", choices=list(queries.ORDERS), default="newest", help="order of the transfer list")
@@ -1054,7 +1087,7 @@ def make_parser() -> argparse.ArgumentParser:
 	p = add("show", cmd_show, "one transfer with its original source records", value)
 	p.add_argument("id", help="record ID, for example T1a2b3c4d")
 	p = add("whois", cmd_whois, "look up today's registrant at the registry (uses the network)")
-	p.add_argument("resource", type=resource_arg, help="address, block, or AS number")
+	p.add_argument("resource", type=resource_or_host, help="address, block, AS number, or host name")
 	add("stats", cmd_stats, "database contents and freshness")
 	add("groups", cmd_groups, "list curated organization groups")
 	add("pricing", cmd_pricing, "explain the price model behind --value")

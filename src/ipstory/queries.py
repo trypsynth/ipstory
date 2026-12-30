@@ -99,11 +99,33 @@ def find_orgs(con: sqlite3.Connection, directory: Directory, query: str, mode: s
 	return OrgMatch(query, "words", words)
 
 
+def _same_words_respaced(norm: str, letters: str) -> bool:
+	"""Whether whole words of a name spell the letters once spaces are ignored: "j c penney" and "jcpenney"."""
+	words = norm.split()
+	for i in range(len(words)):
+		joined = ""
+		for word in words[i:]:
+			joined += word
+			if joined == letters:
+				return True
+			if not letters.startswith(joined):
+				break
+	return False
+
+
 def suggest_orgs(con: sqlite3.Connection, query: str, limit: int = 10) -> list[str]:
+	"""Names to offer when nothing matched: the same words spaced differently, then names containing the text."""
 	norm = normalize(query)
-	return [
-		r[0] for r in con.execute("SELECT name FROM orgs WHERE instr(norm, ?) ORDER BY name LIMIT ?", (norm, limit))
+	letters = norm.replace(" ", "")
+	respaced = [
+		r["name"]
+		for r in con.execute(
+			"SELECT name, norm FROM orgs WHERE instr(replace(norm, ' ', ''), ?) ORDER BY name", (letters,)
+		)
+		if _same_words_respaced(r["norm"], letters)
 	]
+	containing = con.execute("SELECT name FROM orgs WHERE instr(norm, ?) ORDER BY name LIMIT ?", (norm, limit))
+	return list(dict.fromkeys([*respaced, *(r["name"] for r in containing)]))[:limit]
 
 
 # --- Transfers -------------------------------------------------------------------------------

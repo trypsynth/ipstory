@@ -118,6 +118,33 @@ Registry statistics as of 2026-12-21:
 Inferred last known holder: SpaceX Services, Inc., since 2026-12-15.
 ```
 
+## Whose addresses does Dropbox use?
+
+Captured on 2026-12-30. A host name is looked up in DNS first, so the address can change.
+
+```
+> ipstory trace dropbox.com
+
+dropbox.com points to 162.125.248.18 right now. The address may belong to a hosting company.
+Other addresses, not searched: 2620:100:6040:18::a27d:f812.
+Transfer history of 162.125.248.18/32, 1 address.
+1 recorded transfer, 1 between different organizations.
+IANA lists 162.0.0.0/8 as legacy: Administered by ARIN, 1993-05.
+Registered as of 2003-11-20, before the transfer market:
+  162.125.0.0/16: assigned by ARIN, US
+
+1. 2015-11-20: 162.125.0.0/16, 65,536 addresses
+From: Pabst Brewing Company (US)
+To: Dropbox, Inc. (US)
+Reported by ARIN as: resource transfer.
+Record: Tb2114676
+
+Registry statistics as of 2026-12-21:
+  162.125.0.0/16: assigned by ARIN, US, registration date 2015-11-20
+  These statistics do not name the holder. Use --live to look it up.
+Inferred last known holder: Dropbox, Inc.
+```
+
 ## How much IPv4 space has Amazon acquired through recorded transfers?
 
 Transfers between Amazon companies are kept out of the totals.

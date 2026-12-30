@@ -1,4 +1,4 @@
-"""Optional live lookup of today's registration. The only query that leaves the machine."""
+"""Optional live lookup of today's registration. Only this and host name lookups send a query off the machine."""
 
 from __future__ import annotations
 

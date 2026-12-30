@@ -1,6 +1,6 @@
 [project]
 name = "ipstory"
-version = "0.1.0"
+version = "0.2.0"
 description = "Searchable local history of IPv4, IPv6, and ASN transfers from all five Regional Internet Registries"
 readme = "README.md"
 requires-python = ">=3.12"
